@@ -519,8 +519,13 @@ get_sources(){
         fi
     fi
     if [ -f MYSQL_VERSION ]; then
+        unset MYSQL_VERSION_UPDATE
         source MYSQL_VERSION
         SHELL_BRANCH="${MYSQL_VERSION_MAJOR}.${MYSQL_VERSION_MINOR}.${MYSQL_VERSION_PATCH}"
+        # Four-digit versions (e.g. 26.10.0.1): upstream appends UPDATE only when > 0
+        if [ -n "${MYSQL_VERSION_UPDATE}" ] && [ "${MYSQL_VERSION_UPDATE}" -gt 0 ] 2>/dev/null; then
+            SHELL_BRANCH="${SHELL_BRANCH}.${MYSQL_VERSION_UPDATE}"
+        fi
     fi
     if [ -z "${DESTINATION:-}" ]; then
         export DESTINATION=experimental
@@ -1168,8 +1173,13 @@ build_srpm(){
     fi
     rm -rf mysql_version_src
     if [ -f MYSQL_VERSION ]; then
+        unset MYSQL_VERSION_UPDATE
         source MYSQL_VERSION
         SHELL_BRANCH="${MYSQL_VERSION_MAJOR}.${MYSQL_VERSION_MINOR}.${MYSQL_VERSION_PATCH}"
+        # Four-digit versions (e.g. 26.10.0.1): upstream appends UPDATE only when > 0
+        if [ -n "${MYSQL_VERSION_UPDATE}" ] && [ "${MYSQL_VERSION_UPDATE}" -gt 0 ] 2>/dev/null; then
+            SHELL_BRANCH="${SHELL_BRANCH}.${MYSQL_VERSION_UPDATE}"
+        fi
     fi
     get_tar "source_tarball"
     rm -fr rpmbuild
@@ -1192,19 +1202,20 @@ build_srpm(){
     #
     sed -i 's|mysql-shell@PRODUCT_SUFFIX@|percona-mysql-shell@PRODUCT_SUFFIX@|' mysql-shell.spec
     sed -i 's|  mysql-shell|  percona-mysql-shell|' mysql-shell.spec
-    sed -i 's|https://cdn.mysql.com/Downloads/%{name}-@MYSH_VERSION@-src.tar.gz|%{name}-@MYSH_VERSION@.tar.gz|' mysql-shell.spec
-    sed -i 's|%{name}-@MYSH_VERSION@-src|%{name}-@MYSH_VERSION@|' mysql-shell.spec
+    # Since 26.10.0.1 upstream uses @MYSH_PACKAGE_VERSION@/@MYSH_PACKAGE_NO_DASH_VERSION@ (include UPDATE digit)
+    sed -i 's|https://cdn.mysql.com/Downloads/%{name}-@MYSH_\(PACKAGE_\)\?VERSION@-src.tar.gz|%{name}-@MYSH_\1VERSION@.tar.gz|' mysql-shell.spec
+    sed -i 's|%{name}-@MYSH_\(PACKAGE_\)\?VERSION@-src|%{name}-@MYSH_\1VERSION@|' mysql-shell.spec
     sed -i 's|%setup -q -n %{name}-|%setup -q -n mysql-shell-|' mysql-shell.spec
     #sed -i '/with_protobuf/,/endif/d' mysql-shell.spec
     #sed -i 's|_protobuflibs libprotobuf|_protobuflibs libprotobuf-lite|g' mysql-shell.spec
     sed -i 's/@COMMERCIAL_VER@/0/g' mysql-shell.spec
     sed -i 's/@CLOUD_VER@/0/g' mysql-shell.spec
     sed -i 's/@PRODUCT_SUFFIX@//g' mysql-shell.spec
-    sed -i "s/@MYSH_NO_DASH_VERSION@/${SHELL_BRANCH}/g" mysql-shell.spec
+    sed -i "s/@MYSH_\(PACKAGE_\)\?NO_DASH_VERSION@/${SHELL_BRANCH}/g" mysql-shell.spec
     sed -i "s:@RPM_RELEASE@:${RPM_RELEASE}:g" mysql-shell.spec
     sed -i 's/@LICENSE_TYPE@/GPLv2/g' mysql-shell.spec
     sed -i 's/@PRODUCT@/MySQL Shell/' mysql-shell.spec
-    sed -i "s/@MYSH_VERSION@/${SHELL_BRANCH}/g" mysql-shell.spec
+    sed -i "s/@MYSH_\(PACKAGE_\)\?VERSION@/${SHELL_BRANCH}/g" mysql-shell.spec
     sed -i 's:1%{?dist}:1%{?dist}:g'  mysql-shell.spec
     sed -i "s:-DHAVE_PYTHON=1:-DHAVE_PYTHON=2 -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF -DCMAKE_EXE_LINKER_FLAGS=\"-Wl,--as-needed -Wno-error=maybe-uninitialized -Wno-maybe-uninitialized\" -DCMAKE_SHARED_LINKER_FLAGS=\"-Wl,--as-needed -Wno-error=maybe-uninitialized -Wno-maybe-uninitialized\" -DCMAKE_MODULE_LINKER_FLAGS=\"-Wl,--as-needed -Wno-error=maybe-uninitialized -Wno-maybe-uninitialized\" -DCMAKE_CXX_FLAGS_INIT=\"-Wno-error=stringop-overflow -Wno-error=maybe-uninitialized -Wno-odr\" -DPACKAGE_YEAR=${CURRENT_YEAR} -DWITH_PROTOBUF_LITE=ON -DWITH_STATIC_LINKING=ON -DMYSQL_EXTRA_LIBRARIES='-lz -ldl -lssl -lcrypto -licui18n -licuuc -licudata' -DUSE_LD_GOLD=0 :" mysql-shell.spec
     sed -i 's|-DWITH_PROTOBUF=[^ ]*||g' mysql-shell.spec
